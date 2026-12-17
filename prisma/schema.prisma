@@ -1,0 +1,581 @@
+// 62carat database (PostgreSQL). Replaces the old MongoDB/Mongoose models in src/models.
+//
+// Ids: every row has a 24-character hex id (the same shape as the old MongoDB ObjectIds), so existing links such as /api/images/<id>
+// keep working and the Mongo → Postgres copy keeps every id. New rows get one from the database default below.
+//
+// Rule of thumb used here:
+//   * real tables + foreign keys for things that are counted, joined or must stay consistent (users, products, per-size stock, orders and their lines, reviews, wallet)
+//   * Json columns for small "snapshot" objects that are only ever read and written as a whole (an order's address, a product's colours, an invoice's contents)
+//   * String[] for ordered id lists (a collection's products) and tags
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Admin {
+  id             String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name           String
+  email          String    @unique
+  passwordHash   String
+  resetTokenHash String?
+  resetExpires   DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model User {
+  id               String        @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name             String
+  email            String        @unique
+  phone            String        @default("")
+  passwordHash     String
+  wishlist         String[]      @default([]) // product ids
+  lastAddress      Json?
+  walletBalance    Float         @default(0)
+  guest            Boolean       @default(false)
+  shareToken       String?       @unique
+  googleId         String?       @unique
+  emailVerified    Boolean       @default(true)
+  otpHash          String?
+  otpExpires       DateTime?
+  otpAttempts      Int?
+  otpSentAt        DateTime?
+  resetTokenHash   String?
+  resetExpires     DateTime?
+  deletedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  addresses        Address[]
+  orders           Order[]
+  reviews          Review[]
+  walletTxns       WalletTxn[]
+  cart             Cart?
+
+  @@index([createdAt])
+}
+
+model Address {
+  id        String  @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  userId    String  @db.VarChar(24)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position  Int     @default(0)
+  label     String  @default("Home")
+  name      String?
+  phone     String?
+  line1     String?
+  line2     String?
+  city      String?
+  state     String?
+  pincode   String?
+  isDefault Boolean @default(false)
+
+  @@index([userId])
+}
+
+model Product {
+  id            String        @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  slug          String        @unique
+  type          String        @default("jewellery")
+  name          String
+  brand         String        @default("")
+  category      String
+  tags          String[]      @default([])
+  price         Float
+  mrp           Float?
+  stock         String        @default("in-stock") // in-stock | low | out
+  stockCount    Int?
+  quantity      Int? // units on hand; with sizes it is the sum of the sizes
+  specs         Json          @default("{}")
+  highlights    String[]      @default([])
+  description   String        @default("")
+  images        String[]      @default([]) // /api/images/<id>
+  art           Json?
+  colors        Json          @default("[]") // [{ name, hex?, images[] }]
+  kidSizes      Json          @default("[]")
+  videoUrl      String        @default("")
+  flashPrice    Float?
+  flashEndsAt   DateTime?
+  returnable    Boolean       @default(true)
+  exchangeable  Boolean       @default(true)
+  fabric        String        @default("")
+  washCare      String        @default("")
+  careIcons     String[]      @default([])
+  customStitch  Boolean       @default(false)
+  reorderLevel  Int?
+  sizeGuides    String[]      @default([]) // size guide slugs
+  fit           String        @default("")
+  occasion      String        @default("")
+  badges        String[]      @default([])
+  featured      Boolean       @default(false)
+  views         Int           @default(0)
+  ratingAvg     Float?
+  ratingCount   Int?
+  sourceHandle  String? // Shopify "Handle" when imported, so a second import skips it
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  sizes         ProductSize[]
+  reviews       Review[]
+  orderItems    OrderItem[]
+
+  @@index([type])
+  @@index([brand])
+  @@index([category])
+  @@index([price])
+  @@index([featured])
+  @@index([sourceHandle])
+  @@index([createdAt])
+}
+
+// Stock per size. One row per size, so "take 1 unit if at least 1 is left" is a single atomic UPDATE.
+model ProductSize {
+  id        String  @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  productId String  @db.VarChar(24)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  position  Int     @default(0)
+  label     String
+  qty       Int     @default(0)
+
+  @@unique([productId, label])
+}
+
+model Collection {
+  id          String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name        String
+  slug        String   @unique
+  description String   @default("")
+  image       String   @default("")
+  products    String[] @default([]) // product ids, in the order the owner picked them
+  active      Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([active])
+  @@index([order])
+}
+
+model Video {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  title     String   @default("")
+  kind      String // cloudinary | link | youtube | instagram
+  src       String
+  poster    String   @default("")
+  products  String[] @default([]) // product ids, up to 4
+  active    Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
+  @@index([order])
+}
+
+model Slide {
+  id          String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  title       String
+  href        String    @default("")
+  image       String
+  mobileImage String?
+  heading     String?
+  subtext     String?
+  buttonLabel String?
+  startsAt    DateTime?
+  endsAt      DateTime?
+  active      Boolean   @default(true)
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([active])
+  @@index([order])
+}
+
+model Brand {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name      String
+  logo      String?
+  href      String   @default("")
+  active    Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
+  @@index([order])
+}
+
+model Banner {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  title     String
+  subtitle  String   @default("")
+  cta       String   @default("Shop now")
+  href      String   @default("/shop")
+  theme     String   @default("blue") // blue | slate | sky
+  image     String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
+}
+
+model Announcement {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  text      String
+  href      String?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
+}
+
+model SizeGuide {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name      String
+  slug      String   @unique
+  unit      String   @default("inches")
+  columns   String[] @default([])
+  rows      Json     @default("[]") // string[][]
+  tips      String[] @default([])
+  active    Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active])
+  @@index([order])
+}
+
+model Coupon {
+  id             String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  code           String    @unique
+  title          String    @default("")
+  description    String    @default("")
+  type           String // percent | flat | shipping
+  value          Float     @default(0)
+  maxDiscount    Float     @default(0)
+  minOrder       Float     @default(0)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  usageLimit     Int       @default(0)
+  perCustomer    Int       @default(0)
+  firstOrderOnly Boolean   @default(false)
+  scope          String    @default("all") // all | products | collections
+  products       String[]  @default([])
+  collections    String[]  @default([])
+  excludeSale    Boolean   @default(false)
+  payWith        String    @default("any") // any | online | cod
+  audience       String    @default("everyone") // everyone | selected
+  customers      String[]  @default([]) // user ids
+  active         Boolean   @default(true)
+  visible        Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([active])
+}
+
+model Cart {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  userId    String   @unique @db.VarChar(24)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     Json     @default("[]") // [{ product, size?, color?, quantity, addedAt }]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id                  String      @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  orderNumber         String      @unique
+  userId              String      @db.VarChar(24)
+  user                User        @relation(fields: [userId], references: [id])
+  customer            Json?
+  items               OrderItem[]
+  subtotal            Float?
+  discount            Float       @default(0)
+  coupon              Json?
+  shipping            Float?
+  total               Float
+  address             Json?
+  // payment
+  paymentMethod       String // razorpay | cod | wallet
+  paymentStatus       String      @default("pending") // pending | paid | failed | refunded
+  razorpayOrderId     String?
+  razorpayPaymentId   String?
+  paidAt              DateTime?
+  refundId            String?
+  paymentAdvance      Json? // { amount, status, razorpayPaymentId, paidAt, refundId }
+  status              String      @default("placed") // pending_payment | placed | confirmed | shipped | delivered | cancelled
+  // tracking
+  trackingCarrier     String?
+  trackingNumber      String?
+  trackingUrl         String?
+  trackingLabelUrl    String?
+  shiprocketOrderId   String?
+  shipmentId          String?
+  trackingEvents      Json        @default("[]")
+  deliveredAt         DateTime?
+  gift                Json?
+  giftFee             Float       @default(0)
+  stitchingFee        Float       @default(0)
+  walletUsed          Float       @default(0)
+  walletRefunded      Boolean     @default(false)
+  expectedBy          DateTime?
+  timeline            Json        @default("[]") // [{ status, at, note? }]
+  expiresAt           DateTime?
+  stockReleased       Boolean     @default(false)
+  reviewRequest       Json?
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+  invoice             Invoice?
+
+  @@index([userId])
+  @@index([status])
+  @@index([razorpayOrderId])
+  @@index([trackingNumber])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  orderId      String   @db.VarChar(24)
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  position     Int      @default(0)
+  productId    String?  @db.VarChar(24)
+  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  slug         String?
+  name         String?
+  brand        String?
+  size         String?
+  color        String?
+  price        Float?
+  quantity     Int?
+  image        String?
+  art          Json?
+  stitch       Json?
+  returnable   Boolean  @default(true)
+  exchangeable Boolean  @default(true)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Invoice {
+  id           String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  number       String   @unique
+  seq          Int
+  orderId      String   @unique @db.VarChar(24)
+  order        Order    @relation(fields: [orderId], references: [id])
+  orderNumber  String
+  userId       String?  @db.VarChar(24)
+  customerName String   @default("")
+  total        Float    @default(0)
+  issuedAt     DateTime @default(now())
+  version      Int      @default(1)
+  voided       Boolean  @default(false)
+  doc          Json
+  edits        Json     @default("[]")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([orderNumber])
+  @@index([userId])
+  @@index([issuedAt])
+}
+
+model ReturnRequest {
+  id              String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  number          String    @unique
+  orderId         String    @db.VarChar(24)
+  orderNumber     String?
+  userId          String    @db.VarChar(24)
+  customer        Json?
+  type            String // return | exchange
+  items           Json      @default("[]") // [{ index, product, slug, name, size, color, price, quantity, image, art }]
+  reason          String
+  comment         String?
+  photos          String[]  @default([])
+  exchangeTo      Json?
+  status          String    @default("requested")
+  pickup          Json?
+  pickupAwb       String? // copy of pickup.awb for the courier webhook lookup
+  refundTo        String    @default("original") // original | wallet
+  refundDetails   String?
+  refund          Json?
+  exchangeShipment Json?
+  restocked       Boolean   @default(false)
+  adminNote       String?
+  timeline        Json      @default("[]")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([orderId])
+  @@index([userId])
+  @@index([status])
+  @@index([pickupAwb])
+  @@index([createdAt])
+}
+
+model Review {
+  id         String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  productId  String   @db.VarChar(24)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId     String   @db.VarChar(24)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String   @default("")
+  rating     Int
+  title      String   @default("")
+  text       String
+  fit        String   @default("") // "" | small | right | large
+  sizeBought String   @default("")
+  avatar     String   @default("")
+  photos     String[] @default([])
+  verified   Boolean  @default(false)
+  status     String   @default("pending") // pending | approved | rejected
+  featured   Boolean  @default(false)
+  reply      Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId])
+  @@index([status])
+}
+
+model WalletTxn {
+  id              String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  userId          String   @db.VarChar(24)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount          Float
+  balanceAfter    Float
+  type            String // refund | bonus | order | order_cancelled | adjustment
+  note            String?
+  orderId         String?  @db.VarChar(24)
+  returnRequestId String?  @db.VarChar(24)
+  by              String?
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Enquiry {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  name      String
+  phone     String
+  source    String // Contact form | Product enquiry | WhatsApp
+  message   String   @default("")
+  products  String[] @default([])
+  status    String   @default("new") // new | contacted | closed
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+// One row per key: "store", "invoice", "privacy", "videos", review-request settings and the invoice number counters (key "invoice-seq-…").
+model Setting {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  key       String   @unique
+  data      Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Every uploaded image / video. New images live on VPS disk; older rows may still hold Cloudinary URLs or database bytes.
+model Image {
+  id           String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  data         Bytes?
+  contentType  String   @default("image/webp")
+  size         Int?
+  url          String?
+  publicId     String?
+  resourceType String   @default("image") // image | video
+  width        Int?
+  height       Int?
+  duration     Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([publicId])
+}
+
+model ActivityLog {
+  id       String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  at       DateTime @default(now())
+  actor    Json?
+  action   String
+  kind     String
+  entityId String?
+  label    String   @default("")
+  summary  String   @default("")
+  changes  Json     @default("[]")
+
+  @@index([at])
+  @@index([action])
+  @@index([kind])
+}
+
+model Consent {
+  id            String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  userId        String?  @db.VarChar(24)
+  name          String   @default("")
+  email         String   @default("")
+  phone         String   @default("")
+  purpose       String // privacy_terms | marketing
+  granted       Boolean
+  source        String
+  policyVersion String   @default("")
+  text          String   @default("")
+  createdAt     DateTime @default(now())
+
+  @@index([userId])
+  @@index([email])
+  @@index([phone])
+  @@index([purpose])
+}
+
+model Breach {
+  id               String    @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  title            String
+  discoveredAt     DateTime
+  description      String    @default("")
+  dataAffected     String    @default("")
+  peopleAffected   Int       @default(0)
+  actionsTaken     String    @default("")
+  boardNotifiedAt  DateTime?
+  peopleNotifiedAt DateTime?
+  status           String    @default("open") // open | contained | closed
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([status])
+}
+
+model DeletionLog {
+  id              String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  userId          String?  @db.VarChar(24)
+  emailHint       String   @default("")
+  erased          String[] @default([])
+  kept            String[] @default([])
+  orders          Int      @default(0)
+  walletForfeited Float    @default(0)
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PushSub {
+  id        String   @id @default(dbgenerated("substr(md5((random())::text || (clock_timestamp())::text), 1, 24)")) @db.VarChar(24)
+  endpoint  String   @unique
+  keys      Json?
+  userId    String?  @db.VarChar(24)
+  ua        String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

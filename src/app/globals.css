@@ -1,0 +1,276 @@
+@import "@fontsource-variable/public-sans";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Public Sans Variable", "Public Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-primary: #15803d;
+  --color-primary-hover: #166534;
+  --color-primary-soft: #d3ecdb;
+  --color-primary-faint: #ecf7f0;
+  --color-ink: #0f172a;
+  --color-body: #475569;
+  --color-surface: #f6f8f7;
+  --color-line: #e2e8f0;
+  --color-success: #16a34a;
+  --color-warning: #d97706;
+  --color-whatsapp: #25d366;
+  --color-card: #ffffff;
+
+  --shadow-card: none; /* QR-printer style: flat cards, thin border only */
+  --color-primary-light: #22c55e;
+  --color-primary-dark: #166534;
+  --shadow-lift: 0 14px 32px -14px rgb(15 23 42 / 0.2);
+
+  --animate-pulse-ring: pulse-ring 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-marquee: marquee var(--marquee-duration, 40s) linear infinite;
+
+  @keyframes pulse-ring {
+    0% { box-shadow: 0 0 0 0 rgb(37 211 102 / 0.55); }
+    70% { box-shadow: 0 0 0 16px rgb(37 211 102 / 0); }
+    100% { box-shadow: 0 0 0 0 rgb(37 211 102 / 0); }
+  }
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+  :root {
+    --page: #f6f8f7;
+    --skeleton-a: #e8eef0;
+    --skeleton-b: #f6f8f7;
+    color-scheme: light;
+  }
+  body {
+    background: var(--page);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  h1, h2, h3, h4 {
+    color: var(--color-ink);
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    font-weight: 700;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection { background: var(--color-primary-soft); color: var(--color-ink); }
+  img, svg { max-width: 100%; }
+}
+
+@layer components {
+  .container-x {
+    width: 100%;
+    max-width: 80rem;
+    margin-inline: auto;
+    padding-inline: clamp(1rem, 4vw, 2rem);
+  }
+  @media (min-width: 1536px) {
+    .container-x { max-width: 88rem; }
+  }
+  .text-display { font-size: clamp(2.25rem, 1.2rem + 4.2vw, 4.25rem); line-height: 1.05; letter-spacing: -0.035em; font-weight: 800; }
+  .text-h2 { font-size: clamp(1.625rem, 1.1rem + 1.8vw, 2.5rem); letter-spacing: -0.03em; }
+  .text-lead { font-size: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem); line-height: 1.7; }
+  .section { padding-block: clamp(3rem, 2rem + 4vw, 6rem); }
+  .skeleton {
+    background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 37%, var(--skeleton-a) 63%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+    border-radius: 0.75rem;
+  }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  /* Dual-handle price range */
+  .range-dual { position: relative; height: 44px; }
+  .range-dual input[type="range"] {
+    position: absolute; inset: 0; width: 100%; height: 44px; margin: 0;
+    background: none; pointer-events: none; -webkit-appearance: none; appearance: none;
+  }
+  .range-dual input[type="range"]::-webkit-slider-runnable-track { background: transparent; height: 4px; }
+  .range-dual input[type="range"]::-moz-range-track { background: transparent; height: 4px; }
+  .range-dual input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; pointer-events: auto;
+    width: 22px; height: 22px; border-radius: 9999px; margin-top: -9px;
+    background: #fff; border: 2px solid var(--color-primary);
+    box-shadow: 0 2px 6px rgb(15 23 42 / 0.2); cursor: grab;
+  }
+  .range-dual input[type="range"]::-moz-range-thumb {
+    pointer-events: auto; width: 18px; height: 18px; border-radius: 9999px;
+    background: #fff; border: 2px solid var(--color-primary);
+    box-shadow: 0 2px 6px rgb(15 23 42 / 0.2); cursor: grab;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ------------------------------------------------------------------------------
+   Dark mode. The <html> element gets the "dark" class (see ThemeToggle + the inline
+   script in app/layout.tsx). Components only use tokens (bg-card, text-ink, border-line…),
+   so remapping the variables below re-themes the whole site and the dashboard.
+   ---------------------------------------------------------------------------- */
+.dark {
+  color-scheme: dark;
+  --page: #000000;
+  --skeleton-a: #0a0a0a;
+  --skeleton-b: #1a1a1a;
+
+  --color-card: #0a0a0a;
+  --color-surface: #000000;
+  --color-ink: #ededed;
+  --color-body: #a1a1a1;
+  --color-line: #2e2e2e;
+  --color-primary: #15803d;
+  --color-primary-hover: #166534;
+  --color-primary-dark: #166534;
+  --color-primary-light: #22c55e;
+  --color-primary-faint: #12281b;
+  --color-primary-soft: #14532d;
+  --shadow-card: none;
+  --shadow-lift: 0 14px 32px -14px rgb(0 0 0 / 0.6);
+
+  /* tinted status colours used by badges, alerts and warning cards */
+  --color-emerald-50: #0d2b20;  --color-emerald-200: #14532d;  --color-emerald-700: #6ee7b7;
+  --color-sky-50: #0c2a3f;      --color-sky-100: #0e3a5c;      --color-sky-200: #0c4a6e;   --color-sky-700: #7dd3fc;
+  --color-amber-50: #2d2108;    --color-amber-200: #78350f;    --color-amber-700: #fcd34d;
+  --color-blue-50: #0f2347;     --color-blue-200: #1e3a8a;     --color-blue-700: #93c5fd;
+  --color-red-50: #3b1114;      --color-red-100: #4c1519;      --color-red-400: #f87171;   --color-red-600: #f87171;  --color-red-700: #fca5a5;
+  --color-slate-100: #1a1a1a;   --color-slate-200: #262626;    --color-slate-300: #404040;
+  --color-slate-500: #8f8f8f;   --color-slate-600: #d4d4d4;
+  --accent-text: #4ade80;
+  --accent-placeholder: #707070;
+}
+
+/* Blue text needs to be lighter on dark surfaces to stay readable (buttons keep the solid brand blue). */
+.dark .text-primary,
+.dark .hover\:text-primary:hover,
+.dark .group:hover .group-hover\:text-primary {
+  color: var(--accent-text);
+}
+.dark ::placeholder { color: var(--accent-placeholder); }
+
+/* Admin dashboard uses plain native scrolling (no smooth scroll) */
+html:has(.admin-root) { scroll-behavior: auto; }
+
+/* ---- Lenis smooth scroll ---- */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: clip; }
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee { overflow-x: auto; }
+  .marquee-track { animation: none; }
+}
+
+/* Slim scrollbar for the left navigation */
+.nav-scroll { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.nav-scroll:hover { scrollbar-color: var(--color-line) transparent; }
+.nav-scroll::-webkit-scrollbar { width: 4px; }
+.nav-scroll::-webkit-scrollbar-track { background: transparent; }
+.nav-scroll::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
+.nav-scroll:hover::-webkit-scrollbar-thumb { background: var(--color-line); }
+
+/* ---- Accent colours (Settings > Appearance). Green is the default, so it has no attribute. ---- */
+:root:not(.dark)[data-accent="blue"] {
+  --color-primary: #2563eb; --color-primary-hover: #1d4ed8; --color-primary-dark: #1d4ed8;
+  --color-primary-light: #3b82f6; --color-primary-soft: #dbeafe; --color-primary-faint: #eff6ff;
+}
+.dark[data-accent="blue"] {
+  --color-primary: #1d4ed8; --color-primary-hover: #1e40af; --color-primary-dark: #1e40af;
+  --color-primary-light: #3b82f6; --color-primary-soft: #1e3a8a; --color-primary-faint: #0f1d3d;
+  --accent-text: #93c5fd;
+}
+:root:not(.dark)[data-accent="orange"] {
+  --color-primary: #c2410c; --color-primary-hover: #9a3412; --color-primary-dark: #9a3412;
+  --color-primary-light: #f97316; --color-primary-soft: #fed7aa; --color-primary-faint: #fff4ed;
+}
+.dark[data-accent="orange"] {
+  --color-primary: #c2410c; --color-primary-hover: #9a3412; --color-primary-dark: #9a3412;
+  --color-primary-light: #f97316; --color-primary-soft: #7c2d12; --color-primary-faint: #2a1508;
+  --accent-text: #fdba74;
+}
+:root:not(.dark)[data-accent="purple"] {
+  --color-primary: #7e22ce; --color-primary-hover: #6b21a8; --color-primary-dark: #6b21a8;
+  --color-primary-light: #a855f7; --color-primary-soft: #e9d5ff; --color-primary-faint: #f5edff;
+}
+.dark[data-accent="purple"] {
+  --color-primary: #7e22ce; --color-primary-hover: #6b21a8; --color-primary-dark: #6b21a8;
+  --color-primary-light: #a855f7; --color-primary-soft: #3b0764; --color-primary-faint: #1d0f33;
+  --accent-text: #d8b4fe;
+}
+:root:not(.dark)[data-accent="maroon"] {
+  --color-primary: #8c1d40; --color-primary-hover: #741834; --color-primary-dark: #741834;
+  --color-primary-light: #a8284f; --color-primary-soft: #f3d3dc; --color-primary-faint: #fbeef2;
+}
+.dark[data-accent="maroon"] {
+  --color-primary: #8c1d40; --color-primary-hover: #741834; --color-primary-dark: #741834;
+  --color-primary-light: #a8284f; --color-primary-soft: #4a1a2c; --color-primary-faint: #2a1620;
+  --accent-text: #f4799f;
+}
+:root:not(.dark)[data-accent="teal"] {
+  --color-primary: #0f766e; --color-primary-hover: #115e59; --color-primary-dark: #115e59;
+  --color-primary-light: #14b8a6; --color-primary-soft: #ccefea; --color-primary-faint: #ecfaf8;
+}
+.dark[data-accent="teal"] {
+  --color-primary: #0f766e; --color-primary-hover: #115e59; --color-primary-dark: #115e59;
+  --color-primary-light: #14b8a6; --color-primary-soft: #134e4a; --color-primary-faint: #0c2624;
+  --accent-text: #5eead4;
+}
+:root:not(.dark)[data-accent="pink"] {
+  --color-primary: #be185d; --color-primary-hover: #9d174d; --color-primary-dark: #9d174d;
+  --color-primary-light: #ec4899; --color-primary-soft: #fbcfe8; --color-primary-faint: #fdf0f7;
+}
+.dark[data-accent="pink"] {
+  --color-primary: #be185d; --color-primary-hover: #9d174d; --color-primary-dark: #9d174d;
+  --color-primary-light: #ec4899; --color-primary-soft: #500724; --color-primary-faint: #2a0f1d;
+  --accent-text: #f9a8d4;
+}
+:root:not(.dark)[data-accent="gold"] {
+  --color-primary: #a16207; --color-primary-hover: #854d0e; --color-primary-dark: #854d0e;
+  --color-primary-light: #eab308; --color-primary-soft: #fde9a8; --color-primary-faint: #fef9e7;
+}
+.dark[data-accent="gold"] {
+  --color-primary: #a16207; --color-primary-hover: #854d0e; --color-primary-dark: #854d0e;
+  --color-primary-light: #eab308; --color-primary-soft: #713f12; --color-primary-faint: #261c07;
+  --accent-text: #fcd34d;
+}
+
+/* Phones: inputs under 16px make iOS Safari zoom the page on focus. Unlayered, so it wins over utility font sizes. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea { font-size: 16px; }
+}
